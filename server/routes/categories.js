@@ -6,16 +6,16 @@ const { getPredefinedCategories } = require('../utils/configManager');
 const router = express.Router();
 
 // Get predefined categories (public endpoint for selection)
-router.get('/predefined', (req, res) => {
+router.get('/predefined', async (req, res) => {
   try {
-    res.json(getPredefinedCategories());
+    res.json(await getPredefinedCategories());
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Initialize user categories from predefined categories (requires auth)
-router.post('/initialize', authenticateToken, (req, res) => {
+router.post('/initialize', authenticateToken, async (req, res) => {
   try {
     const { gender } = req.body; // 'male', 'female', or 'unisex'
     
@@ -28,7 +28,7 @@ router.post('/initialize', authenticateToken, (req, res) => {
       return res.status(401).json({ error: 'Invalid user authentication' });
     }
 
-    let categories = getCategories();
+    let categories = await getCategories();
     
     // Ensure categories is an array
     if (!Array.isArray(categories)) {
@@ -39,7 +39,7 @@ router.post('/initialize', authenticateToken, (req, res) => {
     const userCategories = categories.filter(c => c && c.userId === req.user.userId);
     
     // Get predefined categories for the selected gender
-    const predefined = getPredefinedCategories()[gender] || [];
+    const predefined = (await getPredefinedCategories())[gender] || [];
     
     if (!predefined || predefined.length === 0) {
       return res.status(400).json({ error: `No predefined categories found for gender: ${gender}` });
@@ -68,7 +68,7 @@ router.post('/initialize', authenticateToken, (req, res) => {
     
     if (newCategories.length > 0) {
       categories.push(...newCategories);
-      saveCategories(categories);
+      await saveCategories(categories);
     }
     
     res.json({
@@ -91,10 +91,10 @@ router.post('/initialize', authenticateToken, (req, res) => {
 router.use(authenticateToken);
 
 // Get all categories for the user with dress counts
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const categories = getCategories();
-    const dresses = getDresses();
+    const categories = await getCategories();
+    const dresses = await getDresses();
     const userCategories = categories
       .filter(c => c.userId === req.user.userId)
       .map(cat => ({
@@ -116,7 +116,7 @@ router.get('/', (req, res) => {
 });
 
 // Create a new category
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const { name, description } = req.body;
 
@@ -124,7 +124,7 @@ router.post('/', (req, res) => {
       return res.status(400).json({ error: 'Category name is required' });
     }
 
-    const categories = getCategories();
+    const categories = await getCategories();
     
     // Check if category already exists for this user
     const existingCategory = categories.find(
@@ -144,7 +144,7 @@ router.post('/', (req, res) => {
     };
 
     categories.push(newCategory);
-    saveCategories(categories);
+    await saveCategories(categories);
 
     res.status(201).json(newCategory);
   } catch (error) {
@@ -159,12 +159,12 @@ router.post('/', (req, res) => {
 });
 
 // Update a category
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description } = req.body;
 
-    const categories = getCategories();
+    const categories = await getCategories();
     const categoryIndex = categories.findIndex(
       c => c.id === id && c.userId === req.user.userId
     );
@@ -176,7 +176,7 @@ router.put('/:id', (req, res) => {
     if (name) categories[categoryIndex].name = name;
     if (description !== undefined) categories[categoryIndex].description = description;
 
-    saveCategories(categories);
+    await saveCategories(categories);
 
     res.json(categories[categoryIndex]);
   } catch (error) {
@@ -191,11 +191,11 @@ router.put('/:id', (req, res) => {
 });
 
 // Delete a category
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const categories = getCategories();
+    const categories = await getCategories();
     const categoryIndex = categories.findIndex(
       c => c.id === id && c.userId === req.user.userId
     );
@@ -205,7 +205,7 @@ router.delete('/:id', (req, res) => {
     }
 
     categories.splice(categoryIndex, 1);
-    saveCategories(categories);
+    await saveCategories(categories);
 
     res.json({ message: 'Category deleted successfully' });
   } catch (error) {

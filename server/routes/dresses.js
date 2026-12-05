@@ -1,16 +1,15 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const { authenticateToken } = require('../middleware/auth');
-const { getDresses, saveDresses, getCategories } = require('../utils/dataStore');
+const { getDresses, saveDresses, getCategories, getUserTags } = require('../utils/dataStore');
 const {
   getPredefinedColors,
   getPredefinedTags,
   getPredefinedSeasons,
   getPredefinedOccasions
 } = require('../utils/configManager');
-const { getUserTags } = require('../utils/dataStore');
+const { uploadDressImage, deleteDressImage } = require('../utils/imageStorage');
 
 const router = express.Router();
 
@@ -18,17 +17,17 @@ const router = express.Router();
 router.use(authenticateToken);
 
 // Get predefined colors and tags (for frontend dropdowns)
-router.get('/predefined/data', (req, res) => {
+router.get('/predefined/data', async (req, res) => {
   try {
-    const customTags = getUserTags()
+    const customTags = (await getUserTags())
       .filter((t) => t.userId === req.user.userId)
       .map((t) => t.name);
 
     res.json({
-      colors: getPredefinedColors(),
-      tags: [...new Set([...getPredefinedTags(), ...customTags])],
-      seasons: getPredefinedSeasons(),
-      occasions: getPredefinedOccasions()
+      colors: await getPredefinedColors(),
+      tags: [...new Set([...(await getPredefinedTags()), ...customTags])],
+      seasons: await getPredefinedSeasons(),
+      occasions: await getPredefinedOccasions()
     });
   } catch (error) {
     console.error('Error getting predefined data:', error);
@@ -41,59 +40,34 @@ router.get('/predefined/data', (req, res) => {
   }
 });
 
-// Configure multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '..', 'uploads', req.user.userId);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, 'dress-' + uniqueSuffix + path.extname(file.originalname));
+const imageFileFilter = (req, file, cb) => {
+  const allowedTypes = /jpeg|jpg|png|gif|webp/;
+  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+  const mimetype = allowedTypes.test(file.mimetype);
+
+  if (mimetype && extname) {
+    return cb(null, true);
   }
-});
+  cb(new Error('Only image files are allowed'));
+};
 
 const upload = multer({
-  storage: storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|webp/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-
-    if (mimetype && extname) {
-      return cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed'));
-    }
-  }
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: imageFileFilter
 });
 
-// Configure multer for multiple file uploads (bulk upload)
 const uploadMultiple = multer({
-  storage: storage,
-  limits: { fileSize: 10 * 1024 * 1024, files: 50 }, // 10MB per file, max 50 files
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|webp/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-
-    if (mimetype && extname) {
-      return cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed'));
-    }
-  }
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 50 },
+  fileFilter: imageFileFilter
 });
 
 // Get all dresses for the user with optional filters
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const { categoryId, color, season, occasion, tag, search } = req.query;
-    const dresses = getDresses();
+    const dresses = await getDresses();
     let userDresses = dresses.filter(d => d.userId === req.user.userId);
 
     if (categoryId) {
@@ -135,10 +109,10 @@ router.get('/', (req, res) => {
 });
 
 // Get a single dress
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const dresses = getDresses();
+    const dresses = await getDresses();
     const dress = dresses.find(d => d.id === id && d.userId === req.user.userId);
 
     if (!dress) {
@@ -158,7 +132,7 @@ router.get('/:id', (req, res) => {
 });
 
 // Create a new dress (with image upload)
-router.post('/', upload.single('image'), (req, res) => {
+router.post('/', upload.single('image'), async (req, res) => {
   try {
     const { name, description, categoryId, color, season, occasion, tags } = req.body;
 
@@ -168,7 +142,7 @@ router.post('/', upload.single('image'), (req, res) => {
     }
 
     // Verify category exists and belongs to user
-    const categories = getCategories();
+    const categories = await getCategories();
     const category = categories.find(
       c => c.id === categoryId && c.userId === req.user.userId
     );
@@ -177,12 +151,12 @@ router.post('/', upload.single('image'), (req, res) => {
       return res.status(400).json({ error: 'Invalid category' });
     }
 
-    const dresses = getDresses();
+    const dresses = await getDresses();
     
     // Handle image upload (optional)
     let imageUrl = '';
     if (req.file) {
-      imageUrl = `/uploads/${req.user.userId}/${req.file.filename}`;
+      imageUrl = await uploadDressImage(req.user.userId, req.file);
     }
 
     // Parse tags if provided (can be string, JSON string, or array)
@@ -223,7 +197,7 @@ router.post('/', upload.single('image'), (req, res) => {
     };
 
     dresses.push(newDress);
-    saveDresses(dresses);
+    await saveDresses(dresses);
 
     res.status(201).json(newDress);
   } catch (error) {
@@ -232,12 +206,12 @@ router.post('/', upload.single('image'), (req, res) => {
 });
 
 // Update a dress
-router.put('/:id', upload.single('image'), (req, res) => {
+router.put('/:id', upload.single('image'), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description, categoryId, color, season, occasion, tags } = req.body;
 
-    const dresses = getDresses();
+    const dresses = await getDresses();
     const dressIndex = dresses.findIndex(
       d => d.id === id && d.userId === req.user.userId
     );
@@ -280,7 +254,7 @@ router.put('/:id', upload.single('image'), (req, res) => {
 
     // Update category if provided
     if (categoryId) {
-      const categories = getCategories();
+      const categories = await getCategories();
       const category = categories.find(
         c => c.id === categoryId && c.userId === req.user.userId
       );
@@ -295,18 +269,11 @@ router.put('/:id', upload.single('image'), (req, res) => {
 
     // Update image if provided
     if (req.file) {
-      // Delete old image if it exists
-      if (dresses[dressIndex].imageUrl) {
-        const oldImagePath = path.join(__dirname, '..', dresses[dressIndex].imageUrl);
-        if (fs.existsSync(oldImagePath)) {
-          fs.unlinkSync(oldImagePath);
-        }
-      }
-
-      dresses[dressIndex].imageUrl = `/uploads/${req.user.userId}/${req.file.filename}`;
+      await deleteDressImage(dresses[dressIndex].imageUrl);
+      dresses[dressIndex].imageUrl = await uploadDressImage(req.user.userId, req.file);
     }
 
-    saveDresses(dresses);
+    await saveDresses(dresses);
 
     res.json(dresses[dressIndex]);
   } catch (error) {
@@ -315,11 +282,11 @@ router.put('/:id', upload.single('image'), (req, res) => {
 });
 
 // Delete a dress
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    const dresses = getDresses();
+    const dresses = await getDresses();
     const dressIndex = dresses.findIndex(
       d => d.id === id && d.userId === req.user.userId
     );
@@ -328,14 +295,10 @@ router.delete('/:id', (req, res) => {
       return res.status(404).json({ error: 'Dress not found' });
     }
 
-    // Delete image file
-    const imagePath = path.join(__dirname, '..', dresses[dressIndex].imageUrl);
-    if (fs.existsSync(imagePath)) {
-      fs.unlinkSync(imagePath);
-    }
+    await deleteDressImage(dresses[dressIndex].imageUrl);
 
     dresses.splice(dressIndex, 1);
-    saveDresses(dresses);
+    await saveDresses(dresses);
 
     res.json({ message: 'Dress deleted successfully' });
   } catch (error) {
@@ -344,7 +307,7 @@ router.delete('/:id', (req, res) => {
 });
 
 // Bulk upload dresses (multiple images under one category)
-router.post('/bulk', uploadMultiple.array('images', 50), (req, res) => {
+router.post('/bulk', uploadMultiple.array('images', 50), async (req, res) => {
   try {
     const { categoryId, defaultColor, defaultSeason, defaultOccasion, defaultTags } = req.body;
 
@@ -358,7 +321,7 @@ router.post('/bulk', uploadMultiple.array('images', 50), (req, res) => {
     }
 
     // Verify category exists and belongs to user
-    const categories = getCategories();
+    const categories = await getCategories();
     const category = categories.find(
       c => c.id === categoryId && c.userId === req.user.userId
     );
@@ -367,7 +330,7 @@ router.post('/bulk', uploadMultiple.array('images', 50), (req, res) => {
       return res.status(400).json({ error: 'Invalid category' });
     }
 
-    const dresses = getDresses();
+    const dresses = await getDresses();
     const newDresses = [];
 
     // Parse tags if provided
@@ -387,15 +350,15 @@ router.post('/bulk', uploadMultiple.array('images', 50), (req, res) => {
       }
     }
 
-    // Process each uploaded file
-    req.files.forEach((file, index) => {
-      const imageUrl = `/uploads/${req.user.userId}/${file.filename}`;
+    for (let index = 0; index < req.files.length; index += 1) {
+      const file = req.files[index];
+      const imageUrl = await uploadDressImage(req.user.userId, file);
       const baseTime = Date.now();
       
       const newDress = {
         id: `${baseTime}-${index}-${Math.random().toString(36).slice(2, 11)}`,
         userId: req.user.userId,
-        name: `Dress ${index + 1}`, // Default name, user can edit later
+        name: `Dress ${index + 1}`,
         description: '',
         categoryId,
         categoryName: category.name,
@@ -408,11 +371,10 @@ router.post('/bulk', uploadMultiple.array('images', 50), (req, res) => {
       };
 
       newDresses.push(newDress);
-    });
+    }
 
-    // Add all new dresses to the database
     dresses.push(...newDresses);
-    saveDresses(dresses);
+    await saveDresses(dresses);
 
     res.status(201).json({
       message: `Successfully uploaded ${newDresses.length} dresses`,

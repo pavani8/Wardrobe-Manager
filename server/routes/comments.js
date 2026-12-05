@@ -6,7 +6,7 @@ const router = express.Router();
 
 router.use(authenticateToken);
 
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const { message } = req.body;
 
@@ -14,7 +14,7 @@ router.post('/', (req, res) => {
       return res.status(400).json({ error: 'Comment message is required' });
     }
 
-    const comments = getComments();
+    const comments = await getComments();
     const newComment = {
       id: Date.now().toString(),
       userId: req.user.userId,
@@ -24,7 +24,7 @@ router.post('/', (req, res) => {
     };
 
     comments.push(newComment);
-    saveComments(comments);
+    await saveComments(comments);
 
     res.status(201).json({
       message: 'Comment submitted to admin successfully',
@@ -35,9 +35,9 @@ router.post('/', (req, res) => {
   }
 });
 
-router.get('/mine', (req, res) => {
+router.get('/mine', async (req, res) => {
   try {
-    const comments = getComments()
+    const comments = (await getComments())
       .filter((c) => c.userId === req.user.userId)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     res.json(comments);

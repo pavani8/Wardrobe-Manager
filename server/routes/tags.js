@@ -12,11 +12,11 @@ const router = express.Router();
 
 router.use(authenticateToken);
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const allTags = getUserTags();
+    const allTags = await getUserTags();
     const userTags = allTags.filter((t) => t.userId === req.user.userId);
-    const globalTags = getPredefinedTags();
+    const globalTags = await getPredefinedTags();
 
     res.json({
       predefined: globalTags,
@@ -28,7 +28,7 @@ router.get('/', (req, res) => {
   }
 });
 
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const { name } = req.body;
     if (!name || !name.trim()) {
@@ -36,12 +36,12 @@ router.post('/', (req, res) => {
     }
 
     const tagName = name.trim();
-    const globalTags = getPredefinedTags();
+    const globalTags = await getPredefinedTags();
     if (globalTags.some((t) => t.toLowerCase() === tagName.toLowerCase())) {
       return res.status(400).json({ error: 'Tag already exists in predefined tags' });
     }
 
-    const allTags = getUserTags();
+    const allTags = await getUserTags();
     const exists = allTags.find(
       (t) => t.userId === req.user.userId && t.name.toLowerCase() === tagName.toLowerCase()
     );
@@ -57,7 +57,7 @@ router.post('/', (req, res) => {
     };
 
     allTags.push(newTag);
-    saveUserTags(allTags);
+    await saveUserTags(allTags);
 
     res.status(201).json(newTag);
   } catch (error) {
@@ -65,34 +65,34 @@ router.post('/', (req, res) => {
   }
 });
 
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   try {
-    let allTags = getUserTags();
+    let allTags = await getUserTags();
     const idx = allTags.findIndex(
       (t) => t.id === req.params.id && t.userId === req.user.userId
     );
     if (idx === -1) return res.status(404).json({ error: 'Tag not found' });
 
     allTags.splice(idx, 1);
-    saveUserTags(allTags);
+    await saveUserTags(allTags);
     res.json({ message: 'Tag deleted' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-router.get('/filter-options', (req, res) => {
+router.get('/filter-options', async (req, res) => {
   try {
-    const allTags = getUserTags();
+    const allTags = await getUserTags();
     const userCustom = allTags
       .filter((t) => t.userId === req.user.userId)
       .map((t) => t.name);
 
     res.json({
-      colors: getPredefinedColors(),
-      seasons: getPredefinedSeasons(),
-      occasions: getPredefinedOccasions(),
-      tags: [...new Set([...getPredefinedTags(), ...userCustom])]
+      colors: await getPredefinedColors(),
+      seasons: await getPredefinedSeasons(),
+      occasions: await getPredefinedOccasions(),
+      tags: [...new Set([...(await getPredefinedTags()), ...userCustom])]
     });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });

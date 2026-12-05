@@ -1,11 +1,9 @@
-const fs = require('fs');
-const path = require('path');
 const { PREDEFINED_CATEGORIES, PREDEFINED_COLORS, PREDEFINED_TAGS } = require('./predefinedData');
-
-const configFile = path.join(__dirname, '..', 'data', 'appConfig.json');
+const { getCollection, saveCollection } = require('./records');
 
 const DEFAULT_SEASONS = ['Spring', 'Summer', 'Fall', 'Winter', 'All Season'];
 const DEFAULT_OCCASIONS = ['Casual', 'Formal', 'Party', 'Work', 'Sport', 'Wedding', 'Other'];
+const CONFIG_ID = 'default';
 
 const getDefaultConfig = () => ({
   categories: PREDEFINED_CATEGORIES,
@@ -15,40 +13,29 @@ const getDefaultConfig = () => ({
   occasions: [...DEFAULT_OCCASIONS]
 });
 
-const ensureConfig = () => {
-  const dataDir = path.dirname(configFile);
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-  if (!fs.existsSync(configFile)) {
-    fs.writeFileSync(configFile, JSON.stringify(getDefaultConfig(), null, 2));
-  }
-};
+const getConfig = async () => {
+  const rows = await getCollection('app_config');
+  const stored = rows.find((row) => row.id === CONFIG_ID);
 
-const getConfig = () => {
-  ensureConfig();
-  try {
-    const data = fs.readFileSync(configFile, 'utf8');
-    const parsed = JSON.parse(data);
-    return { ...getDefaultConfig(), ...parsed };
-  } catch (error) {
-    console.error('Error reading app config:', error);
+  if (!stored) {
     const defaults = getDefaultConfig();
-    fs.writeFileSync(configFile, JSON.stringify(defaults, null, 2));
+    await saveCollection('app_config', [{ id: CONFIG_ID, ...defaults }]);
     return defaults;
   }
+
+  const { id, ...config } = stored;
+  return { ...getDefaultConfig(), ...config };
 };
 
-const saveConfig = (config) => {
-  ensureConfig();
-  fs.writeFileSync(configFile, JSON.stringify(config, null, 2), 'utf8');
+const saveConfig = async (config) => {
+  await saveCollection('app_config', [{ id: CONFIG_ID, ...config }]);
 };
 
-const getPredefinedCategories = () => getConfig().categories;
-const getPredefinedColors = () => getConfig().colors;
-const getPredefinedTags = () => getConfig().tags;
-const getPredefinedSeasons = () => getConfig().seasons;
-const getPredefinedOccasions = () => getConfig().occasions;
+const getPredefinedCategories = async () => (await getConfig()).categories;
+const getPredefinedColors = async () => (await getConfig()).colors;
+const getPredefinedTags = async () => (await getConfig()).tags;
+const getPredefinedSeasons = async () => (await getConfig()).seasons;
+const getPredefinedOccasions = async () => (await getConfig()).occasions;
 
 module.exports = {
   getConfig,

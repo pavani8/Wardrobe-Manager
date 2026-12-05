@@ -20,22 +20,27 @@ const authenticateToken = (req, res, next) => {
   });
 };
 
-const requireAdmin = (req, res, next) => {
-  if (!req.user?.isAdmin) {
-    return res.status(403).json({ error: 'Admin access required' });
+const requireAdmin = async (req, res, next) => {
+  try {
+    if (!req.user?.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const admins = await getAdminUsers();
+    const adminRecord = admins.find(
+      (a) => a.id === req.user.adminId || a.userId === req.user.userId
+    );
+
+    if (!adminRecord && !req.user.isAdmin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    req.admin = adminRecord || { role: 'superadmin' };
+    next();
+  } catch (error) {
+    console.error('Admin check failed:', error);
+    res.status(500).json({ error: 'Server error' });
   }
-
-  const admins = getAdminUsers();
-  const adminRecord = admins.find(
-    (a) => a.id === req.user.adminId || a.userId === req.user.userId
-  );
-
-  if (!adminRecord && !req.user.isAdmin) {
-    return res.status(403).json({ error: 'Admin access required' });
-  }
-
-  req.admin = adminRecord || { role: 'superadmin' };
-  next();
 };
 
 const signToken = (payload) =>

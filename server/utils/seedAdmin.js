@@ -1,9 +1,8 @@
 const bcrypt = require('bcryptjs');
-const { getAdminUsers, saveAdminUsers, ensureFilesExist } = require('./dataStore');
+const { getAdminUsers, saveAdminUsers } = require('./dataStore');
 
 const seedDefaultAdmin = async () => {
-  ensureFilesExist();
-  const admins = getAdminUsers();
+  const admins = await getAdminUsers();
 
   if (admins.length === 0) {
     const hashedPassword = await bcrypt.hash('admin123', 10);
@@ -16,7 +15,7 @@ const seedDefaultAdmin = async () => {
       createdAt: new Date().toISOString()
     };
     admins.push(defaultAdmin);
-    saveAdminUsers(admins);
+    await saveAdminUsers(admins);
     console.log('Default super admin created: username=superadmin, password=admin123');
   }
 };

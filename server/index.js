@@ -3,7 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-require('dotenv').config();
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const authRoutes = require('./routes/auth');
 const categoryRoutes = require('./routes/categories');
@@ -32,8 +32,6 @@ const dataDir = path.join(__dirname, 'data');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
-
-seedDefaultAdmin();
 
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
@@ -78,6 +76,14 @@ process.on('uncaughtException', (error) => {
   process.exit(1);
 });
 
+async function start() {
+  try {
+    await seedDefaultAdmin();
+  } catch (error) {
+    console.error('Could not reach Supabase:', error.message);
+    process.exit(1);
+  }
+
 app.listen(PORT, HOST, () => {
   console.log(`\n========================================`);
   console.log(`   WARDROBE MANAGER SERVER`);
@@ -102,3 +108,6 @@ app.listen(PORT, HOST, () => {
   }
   process.exit(1);
 });
+}
+
+start();

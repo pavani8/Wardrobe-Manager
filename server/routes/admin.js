@@ -17,10 +17,10 @@ router.use(authenticateToken);
 router.use(requireAdmin);
 
 // Dashboard stats
-router.get('/stats', (req, res) => {
+router.get('/stats', async (req, res) => {
   try {
-    const users = getUsers();
-    const comments = getComments();
+    const users = await getUsers();
+    const comments = await getComments();
     const unread = comments.filter((c) => !c.read).length;
 
     res.json({
@@ -34,37 +34,37 @@ router.get('/stats', (req, res) => {
 });
 
 // Users management
-router.get('/users', (req, res) => {
+router.get('/users', async (req, res) => {
   try {
-    const users = getUsers().map(({ password, ...u }) => u);
+    const users = (await getUsers()).map(({ password, ...u }) => u);
     res.json(users);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-router.delete('/users/:id', (req, res) => {
+router.delete('/users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    let users = getUsers();
+    let users = await getUsers();
     const idx = users.findIndex((u) => u.id === id);
     if (idx === -1) return res.status(404).json({ error: 'User not found' });
 
     users.splice(idx, 1);
-    saveUsers(users);
+    await saveUsers(users);
     res.json({ message: 'User deleted' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-router.post('/users/:id/promote', (req, res) => {
+router.post('/users/:id/promote', async (req, res) => {
   try {
     const { id } = req.params;
-    const user = getUsers().find((u) => u.id === id);
+    const user = (await getUsers()).find((u) => u.id === id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    let admins = getAdminUsers();
+    let admins = await getAdminUsers();
     if (admins.find((a) => a.userId === id)) {
       return res.status(400).json({ error: 'User is already an admin' });
     }
@@ -78,7 +78,7 @@ router.post('/users/:id/promote', (req, res) => {
       role: 'admin',
       createdAt: new Date().toISOString()
     });
-    saveAdminUsers(admins);
+    await saveAdminUsers(admins);
     res.json({ message: 'User promoted to admin' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -86,9 +86,9 @@ router.post('/users/:id/promote', (req, res) => {
 });
 
 // Admin users master table
-router.get('/admin-users', (req, res) => {
+router.get('/admin-users', async (req, res) => {
   try {
-    const admins = getAdminUsers().map(({ password, ...a }) => a);
+    const admins = (await getAdminUsers()).map(({ password, ...a }) => a);
     res.json(admins);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -102,7 +102,7 @@ router.post('/admin-users', async (req, res) => {
       return res.status(400).json({ error: 'Username, email, and password required' });
     }
 
-    const admins = getAdminUsers();
+    const admins = await getAdminUsers();
     if (admins.find((a) => a.username.toLowerCase() === username.toLowerCase())) {
       return res.status(400).json({ error: 'Admin username already exists' });
     }
@@ -118,7 +118,7 @@ router.post('/admin-users', async (req, res) => {
     };
 
     admins.push(newAdmin);
-    saveAdminUsers(admins);
+    await saveAdminUsers(admins);
     const { password: _, ...safe } = newAdmin;
     res.status(201).json(safe);
   } catch (error) {
@@ -126,15 +126,15 @@ router.post('/admin-users', async (req, res) => {
   }
 });
 
-router.delete('/admin-users/:id', (req, res) => {
+router.delete('/admin-users/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    let admins = getAdminUsers();
+    let admins = await getAdminUsers();
     if (admins.length <= 1) {
       return res.status(400).json({ error: 'Cannot delete the last admin' });
     }
     admins = admins.filter((a) => a.id !== id);
-    saveAdminUsers(admins);
+    await saveAdminUsers(admins);
     res.json({ message: 'Admin removed' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -142,18 +142,18 @@ router.delete('/admin-users/:id', (req, res) => {
 });
 
 // App config (predefined categories, colors, seasons, occasions, tags)
-router.get('/config', (req, res) => {
+router.get('/config', async (req, res) => {
   try {
-    res.json(getConfig());
+    res.json(await getConfig());
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-router.put('/config', (req, res) => {
+router.put('/config', async (req, res) => {
   try {
     const { categories, colors, tags, seasons, occasions } = req.body;
-    const current = getConfig();
+    const current = await getConfig();
 
     const updated = {
       categories: categories ?? current.categories,
@@ -163,7 +163,7 @@ router.put('/config', (req, res) => {
       occasions: occasions ?? current.occasions
     };
 
-    saveConfig(updated);
+    await saveConfig(updated);
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -171,10 +171,10 @@ router.put('/config', (req, res) => {
 });
 
 // Comments inbox
-router.get('/comments', (req, res) => {
+router.get('/comments', async (req, res) => {
   try {
-    const comments = getComments();
-    const users = getUsers();
+    const comments = await getComments();
+    const users = await getUsers();
     const enriched = comments.map((c) => {
       const user = users.find((u) => u.id === c.userId);
       return {
@@ -189,26 +189,26 @@ router.get('/comments', (req, res) => {
   }
 });
 
-router.put('/comments/:id/read', (req, res) => {
+router.put('/comments/:id/read', async (req, res) => {
   try {
-    const comments = getComments();
+    const comments = await getComments();
     const idx = comments.findIndex((c) => c.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Comment not found' });
 
     comments[idx].read = true;
     comments[idx].readAt = new Date().toISOString();
-    saveComments(comments);
+    await saveComments(comments);
     res.json(comments[idx]);
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
   }
 });
 
-router.delete('/comments/:id', (req, res) => {
+router.delete('/comments/:id', async (req, res) => {
   try {
-    let comments = getComments();
+    let comments = await getComments();
     comments = comments.filter((c) => c.id !== req.params.id);
-    saveComments(comments);
+    await saveComments(comments);
     res.json({ message: 'Comment deleted' });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
